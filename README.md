@@ -163,6 +163,41 @@ python -m component_method.workflow.run_stage \
 直接发布，manifest 记录 `review_status: not_run`，审计文件标记为 `unreviewed`，
 不会与已审核组件库混淆。
 
+## DSH Web 控制台
+
+项目附带一个 DSH Web 控制台插件 `dsh/plugins/component-method-console`。它不 fork
+DSH 前端，而是在 `dsh web` 上增加：
+
+- 右侧栏 `Pipeline` 页签：任务、run、stage、产物、触发 block；
+- `component_run_stage` / `component_check_submission` 业务工具卡片；
+- turn tail 结果卡；
+- 设置页 Runtime 信息。
+
+准备 `DSH_HOME` profile 并启动：
+
+```bash
+PATH="$NODE24/bin:$PATH" PYTHONPATH=src \
+python3 -m component_method.web_profile \
+  --profile component-method-web \
+  --dsh-home /tmp/cm-dsh-home
+
+DSH_HOME=/tmp/cm-dsh-home \
+PATH="$NODE24/bin:$PATH" \
+COMPONENT_METHOD_RUN_ROOT=/path/to/work \
+node dsh/node_modules/.bin/dsh \
+  --profile component-method-web \
+  --patch dsh/profiles/component-method-web/cordis.patch.yml \
+  --host 127.0.0.1 --port 3080 --no-open
+```
+
+无模型验收：
+
+```bash
+PATH="$NODE24/bin:$PATH" PYTHONPATH=src python3 tools/verify_dsh_console.py
+```
+
+详细说明见 `dsh/plugins/component-method-console/README.md`。
+
 ## 完整性校验
 
 ```bash

@@ -1,0 +1,14 @@
+{
+  "name": "@component-method/dsh-profile-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app"
+      ]
+    }
+  }
+}

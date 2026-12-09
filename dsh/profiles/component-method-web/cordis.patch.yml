@@ -1,0 +1,52 @@
+# Component Method Web profile overlay.
+#
+# The Web surface (dsh-base + dsh-web-app) is the frontend host.  This overlay
+# keeps the headless profiles' model route so the same .env drives both, and
+# inserts the Component Method console plugin.  The console plugin registers
+# `/component-method/api/*` on the DSH web server and a browser half that adds
+# the Pipeline tab, business tool views, a turn-tail card, and a settings page.
+
+- id: agent-default-model
+  config:
+    provider: component-method
+    model: !!js process.env.COMPONENT_DSH_MODEL || 'deepseek-v4.1-flash-1017'
+
+- id: llm-pi-ai
+  config:
+    providers:
+      component-method:
+        displayName: Component Method Route
+        apiKeyEnv: OPENAI_API_KEY
+        api: openai-completions
+        baseURL: !!js process.env.OPENAI_BASE_URL || 'http://127.0.0.1:1/v1'
+        timeoutMs: !!js Number(process.env.COMPONENT_DSH_REQUEST_TIMEOUT_MS || 600000)
+        retryPolicy:
+          mode: normal
+          maxRetries: !!js Number(process.env.COMPONENT_DSH_MAX_RETRIES || 0)
+        compat: !!js JSON.parse(process.env.COMPONENT_DSH_COMPAT_JSON || '{}')
+        models:
+          - id: !!js process.env.COMPONENT_DSH_MODEL || 'deepseek-v4.1-flash-1017'
+            contextWindow: !!js Number(process.env.COMPONENT_DSH_CONTEXT_WINDOW || 262144)
+            maxTokens: !!js Number(process.env.COMPONENT_DSH_MAX_OUTPUT_TOKENS || 8192)
+            reasoningEfforts: false
+
+# `user-questions` and `session-title-llm` stay enabled: the Web surface's
+# `standard` agent preset mounts `tool-ask-user`, which injects the
+# `userQuestions` service.  Disabling it makes session creation fail with
+# `agent-preset/not-found` / "Unknown agent preset: standard".  Unlike the
+# headless profiles, the Web surface has an interactive answerer and real
+# session titles, so it keeps both rows.
+
+- id: llm-deepseek
+  disabled: true
+
+- id: llm-deepseek-account
+  disabled: true
+
+- id: system-prompt
+  config:
+    personaPrefix: !!js process.env.COMPONENT_DSH_SYSTEM_PROMPT || 'You are a coding agent powered by the {{model}} model.'
+
+- insert:
+    - id: component-method-console
+      name: '@component-method/dsh-console'
