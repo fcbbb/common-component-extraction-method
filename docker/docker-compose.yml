@@ -1,0 +1,90 @@
+name: component-method
+
+services:
+  console:
+    build:
+      context: .
+      dockerfile: Dockerfile.runtime
+      args:
+        BASE_IMAGE: "${CM_BASE_IMAGE:-python:3.12-slim}"
+        CM_UID: "${CM_UID:-1000}"
+        CM_GID: "${CM_GID:-1000}"
+        INSTALL_EMBEDDINGS: "${CM_INSTALL_EMBEDDINGS:-0}"
+        PIP_INDEX_URL: "${CM_PIP_INDEX_URL:-https://pypi.org/simple}"
+    image: component-method/console:${CM_IMAGE_TAG:-local}
+    container_name: component-method-console
+    init: true
+    working_dir: ${CM_REPO_PATH:?set CM_REPO_PATH}
+    user: "${CM_UID:-1000}:${CM_GID:-1000}"
+    group_add:
+      - "${DOCKER_GID:-986}"
+    ports:
+      - "${CM_BIND_ADDR:-127.0.0.1}:${CM_PORT:-3080}:${DSH_WEB_PORT:-3080}"
+    volumes:
+      - type: bind
+        source: ${CM_REPO_PATH:?set CM_REPO_PATH}
+        target: ${CM_REPO_PATH:?set CM_REPO_PATH}
+      - type: bind
+        source: ${CM_RELEASE_ROOT:?set CM_RELEASE_ROOT}
+        target: ${CM_RELEASE_ROOT:?set CM_RELEASE_ROOT}
+        read_only: true
+      - type: bind
+        source: ${CM_REPO_PATH}/results
+        target: ${CM_REPO_PATH}/results
+        read_only: true
+      - type: bind
+        source: ${CM_REPO_PATH}/config
+        target: ${CM_REPO_PATH}/config
+        read_only: true
+      - type: bind
+        source: ${DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+    environment:
+      COMPONENT_DSH_METHOD_ROOT: ${CM_REPO_PATH}
+      COMPONENT_METHOD_RUN_ROOT: ${CM_REPO_PATH}/work
+      COMPONENT_METHOD_RELEASE_ROOT: ${CM_RELEASE_ROOT}
+      COMPONENT_DSH_NODE_BIN: /opt/node24/bin/node
+      COMPONENT_DSH_PYTHON_BIN: /usr/local/bin/python
+      COMPONENT_DSH_STAGE_RUNTIME: docker
+      COMPONENT_DSH_DOCKER_SOCKET: /var/run/docker.sock
+      DOCKER_HOST: unix:///var/run/docker.sock
+      DSH_WEB_PORT: "${DSH_WEB_PORT:-3080}"
+      DSH_PUBLIC_URL: "${DSH_PUBLIC_URL:-http://localhost:3080}"
+      DSH_TRUSTED_HOST: "${DSH_TRUSTED_HOST:-}"
+      PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /home/cm
+    healthcheck:
+      test: ["CMD", "node", "/usr/local/bin/cm-healthcheck.mjs"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  # Optional one-shot bootstrap.  It reuses the runtime image (which already
+  # has Node 24.9.0 + npm) so no extra Node image needs to be pulled.
+  dsh-deps:
+    profiles: ["bootstrap"]
+    image: component-method/console:${CM_IMAGE_TAG:-local}
+    entrypoint: []
+    working_dir: ${CM_REPO_PATH}/dsh
+    user: "${CM_UID:-1000}:${CM_GID:-1000}"
+    volumes:
+      - type: bind
+        source: ${CM_REPO_PATH}
+        target: ${CM_REPO_PATH}
+    environment:
+      HOME: /home/cm
+      npm_config_cache: /home/cm/.npm-cache
+    command:
+      - bash
+      - -lc
+      - |
+        set -e
+        npm ci || npm install
+        npm run build

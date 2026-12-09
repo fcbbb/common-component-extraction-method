@@ -1,0 +1,8 @@
+docker>=5.0.3,<8
+filelock>=3.20.0
+jinja2>=3.1.6
+numpy>=1.26
+openai>=2.6.1
+PyYAML>=6.0.3
+scipy>=1.16.3
+tqdm>=4.67.1

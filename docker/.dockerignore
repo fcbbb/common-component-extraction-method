@@ -1,0 +1,6 @@
+*
+!Dockerfile.runtime
+!entrypoint.sh
+!healthcheck.mjs
+!requirements-runtime.txt
+!requirements-embeddings.txt

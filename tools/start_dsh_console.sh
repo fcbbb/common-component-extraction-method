@@ -10,11 +10,11 @@
 # `component-method-web` profile.  Open the printed token URL in a browser.
 set -euo pipefail
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$REPO"
 
-PORT=3080
-HOST=127.0.0.1
+PORT="${DSH_WEB_PORT:-3080}"
+HOST="${DSH_WEB_HOST:-127.0.0.1}"
 OPEN=0
 DSH_HOME="${DSH_HOME:-$REPO/work/dsh_web_home}"
 RUN_ROOT="${COMPONENT_METHOD_RUN_ROOT:-$REPO/work}"
@@ -93,6 +93,12 @@ args=(
   --host "$HOST"
   --port "$PORT"
 )
+if [ -n "${DSH_PUBLIC_URL:-}" ]; then
+  args+=(--public-url "$DSH_PUBLIC_URL")
+fi
+if [ -n "${DSH_TRUSTED_HOST:-}" ]; then
+  args+=(--trusted-host "$DSH_TRUSTED_HOST")
+fi
 if [ "$OPEN" = "0" ]; then
   args+=(--no-open)
 fi

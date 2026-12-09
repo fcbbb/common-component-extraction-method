@@ -1,0 +1,3 @@
+sentence-transformers>=5.4.1
+transformers>=4.48
+hnswlib>=0.8

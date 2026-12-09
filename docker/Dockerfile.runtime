@@ -1,0 +1,112 @@
+# Runtime image for the Component Method DSH console.
+#
+# The repository itself is NOT copied into the image.  It is bind-mounted at
+# the same absolute path at run time, because the pipeline passes
+# Path(__file__)-derived absolute paths as Docker bind-mount sources.
+ARG BASE_IMAGE=python:3.12-slim
+FROM ${BASE_IMAGE}
+
+ARG TARGETARCH
+ARG CM_UID=1000
+ARG CM_GID=1000
+ARG INSTALL_EMBEDDINGS=0
+ARG NODE_VERSION=24.9.0
+ARG DOCKER_CLI_VERSION=27.5.1
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/node24/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# --- OS tools ---------------------------------------------------------------
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      bash \
+      ca-certificates \
+      curl \
+      git \
+      libgomp1 \
+      passwd \
+      ripgrep \
+      coreutils \
+      findutils \
+      xz-utils \
+      unzip \
+      tini \
+ && rm -rf /var/lib/apt/lists/*
+
+# --- Docker CLI (static binary; no daemon in this image) --------------------
+RUN set -eux; \
+    arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "$arch" in \
+      amd64) docker_arch=x86_64 ;; \
+      arm64) docker_arch=aarch64 ;; \
+      *) echo "unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    file="docker-${DOCKER_CLI_VERSION}.tgz"; \
+    curl -fsSL --retry 8 --retry-delay 3 --retry-connrefused \
+      "https://download.docker.com/linux/static/stable/${docker_arch}/${file}" \
+      -o "/tmp/${file}"; \
+    tar -xzf "/tmp/${file}" -C /tmp; \
+    install -m 0755 /tmp/docker/docker /usr/local/bin/docker; \
+    rm -rf /tmp/docker "/tmp/${file}"; \
+    docker --version
+
+# --- Node.js 24.9.0 (exact) -------------------------------------------------
+RUN set -eux; \
+    arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "$arch" in \
+      amd64) node_arch=x64;  node_sha=f52ec50e959d72d5c680d9731420b2661cd2a8070e94c7369b6ddfcd8b7278be ;; \
+      arm64) node_arch=arm64; node_sha=5a5b1dc4906e891a655d2f0689db664879724f2d9e63309486fd588172a052bc ;; \
+      *) echo "unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    file="node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
+    curl -fsSLO --retry 8 --retry-delay 3 --retry-connrefused \
+      "https://nodejs.org/dist/v${NODE_VERSION}/${file}"; \
+    echo "${node_sha}  ${file}" | sha256sum -c -; \
+    mkdir -p /opt/node24; \
+    tar -xJf "$file" -C /opt/node24 --strip-components=1; \
+    rm -f "$file"; \
+    ln -sf /opt/node24/bin/node /usr/local/bin/node; \
+    ln -sf /opt/node24/bin/npm  /usr/local/bin/npm; \
+    ln -sf /opt/node24/bin/npx  /usr/local/bin/npx; \
+    node --version
+
+# --- Python dependencies ----------------------------------------------------
+ARG PIP_INDEX_URL=https://pypi.org/simple
+COPY requirements-runtime.txt /tmp/requirements-runtime.txt
+RUN python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" \
+      -r /tmp/requirements-runtime.txt \
+ && rm -f /tmp/requirements-runtime.txt
+
+# Optional embeddings / torch. Keep off by default to keep the image small.
+COPY requirements-embeddings.txt /tmp/requirements-embeddings.txt
+RUN if [ "$INSTALL_EMBEDDINGS" = "1" ]; then \
+      apt-get update; \
+      apt-get install -y --no-install-recommends build-essential; \
+      rm -rf /var/lib/apt/lists/*; \
+      python -m pip install --no-cache-dir \
+        --index-url https://download.pytorch.org/whl/cpu 'torch>=2.6'; \
+      python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" \
+        -r /tmp/requirements-embeddings.txt; \
+    fi; \
+    rm -f /tmp/requirements-embeddings.txt
+
+# --- Runtime user -----------------------------------------------------------
+RUN set -eux; \
+    groupadd --gid "${CM_GID}" cm 2>/dev/null || true; \
+    useradd --uid "${CM_UID}" --gid "${CM_GID}" \
+      --create-home --shell /bin/bash cm 2>/dev/null || true; \
+    mkdir -p /workspace; \
+    chown "${CM_UID}:${CM_GID}" /workspace
+
+COPY entrypoint.sh /usr/local/bin/cm-entrypoint
+COPY healthcheck.mjs /usr/local/bin/cm-healthcheck.mjs
+RUN chmod 0755 /usr/local/bin/cm-entrypoint
+
+WORKDIR /workspace
+USER cm
+
+EXPOSE 3080
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/local/bin/cm-entrypoint"]

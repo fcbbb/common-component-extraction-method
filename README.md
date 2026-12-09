@@ -198,6 +198,25 @@ PATH="$NODE24/bin:$PATH" PYTHONPATH=src python3 tools/verify_dsh_console.py
 
 详细说明见 `dsh/plugins/component-method-console/README.md`。
 
+## Docker 运行
+
+仓库提供 `docker/` 运行镜像和 `tools/docker_*.sh` 启动脚本。默认方式是
+**单应用容器 + 宿主机 Docker socket + 仓库同路径 bind mount**：
+
+```bash
+cd /home/luoyexx/project/harness/common-component-extraction-method
+./tools/docker_up.sh -d
+docker logs component-method-console 2>&1 | grep 'dsh web:'
+```
+
+打开日志里的完整 token URL。验收：
+
+```bash
+./tools/docker_smoke.sh
+```
+
+完整说明见 [Docker 运行](docs/docker_deployment.md)。
+
 ## 完整性校验
 
 ```bash
