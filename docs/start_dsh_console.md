@@ -1,6 +1,6 @@
 # 从零启动 DSH Web 控制台
 
-本文从一台干净的机器开始，启动本项目的 DSH Web UI（含 `Pipeline` 页签）。
+本文从一台干净的机器开始，启动本项目的 DSH Web UI（含“共性组件”页面）。
 只启动 UI 不需要 Docker 和模型；要真正跑任务才需要 Docker、任务镜像和模型凭证。
 
 ---
@@ -170,41 +170,39 @@ export DSH_TELEMETRY_MODE=DISABLED
 
 ## 6. 打开 UI 后怎么用
 
-1. 浏览器打开打印出的 token URL；
-2. 用以下任意方式打开 **`Pipeline`** 页签：
-   - 左侧栏底部 **`CM`** 按钮；
-   - 右侧栏顶部 **`+`** 菜单 → **Pipeline**；
-   - 快捷键 **`Ctrl+Alt+M`**（macOS 为 `Cmd+Alt+M`）；
-3. 右侧栏会展开并显示 **`Pipeline`** 页签；
+1. 浏览器打开启动日志里的 token URL；
+2. 左侧栏会有一条 **“共性组件”**，和“组件”“自动化”等入口并列；
+3. 点击“共性组件”，右侧主内容区切换为中文的共性组件管理页；
+4. 页面会展示：
 
-> 如果你还停留在欢迎页（没有打开任何 session），`CM` 会先尝试创建一个 session
-> 并打开它。若自动创建失败，先在 DSH 里点 **New session/新建会话**，再点 `CM`。
-> `Pipeline` 是 session 级右侧栏页签，必须有当前 session 才能显示。
-4. `Pipeline` 页签会列出：
    ```text
-   $COMPONENT_METHOD_RUN_ROOT/tasks/<task_id>/
+   $COMPONENT_METHOD_RUN_ROOT/tasks/<task_id>/outputs/full_library/
    ```
-   下的任务；
-5. 点击任务，可以看到：
-   - packet 数、组件数、library 状态；
-   - review / retrieval / task 的 run 列表；
-   - `Summary` JSON；
-6. 页面底部有 **Trigger block**：
-   - 选择 `prepare/build/audit/publish/retrieval/task`；
-   - 点击 `Run`；
-   - 日志会按 job 轮询显示；
-7. 设置页 → **Component Method** 可以看到：
+
+   下所有已发布的组件，并按任务分组；
+5. 可以：
+   - 用顶部搜索框按组件名称、适用场景、任务、能力、来源项目搜索；
+   - 用“全部能力”下拉框过滤；
+   - 点击组件，在右侧查看适用场景、边界、验证方式、映射规则、语义变化、
+     注意事项、使用步骤、来源、审核、证据和 README；
+6. 设置页 → **共性组件** 可以看到：
    - Node/DSH 版本；
    - release root / run root / method root。
 
-> 如果 `Pipeline` 页签是空的：`COMPONENT_METHOD_RUN_ROOT` 下还没有 `tasks/`，
-> 或者路径指错了。
+> 这个页面是全局页面，不要求先打开会话。旧的 `CM` 按钮和右侧栏
+> `Pipeline` 页签已经移除。
+>
+> 页面优先读取 `outputs/full_library/manifest.json`；如果只完成了组件提取、
+> 还没有发布 manifest，也会扫描 `outputs/full_library/<bundleId>/component.json`，
+> 并给组件标上“未发布”。如果两者都没有，先完成 `prepare/build/audit/publish`，
+> 再点“刷新”。
 
 ---
 
-## 7. 先创建一个任务（可选）
+## 7. 先创建并发布组件（可选）
 
-`Pipeline` 页签只展示已经存在的任务工作区。第一次使用可以先准备一个：
+“共性组件”页面只展示已经发布到
+`outputs/full_library/manifest.json` 的组件。第一次使用可以先准备一个任务：
 
 ```bash
 . .venv/bin/activate
@@ -213,17 +211,16 @@ python tools/prepare_workspace.py \
   --materialize-sources
 ```
 
-这会在 `work/tasks/elastic__curator-1175/` 下生成工作区。
-然后你可以：
+这会生成 `work/tasks/elastic__curator-1175/`。然后用命令行运行到 `publish`：
 
-- 在 UI 的 `Pipeline` 页签里点 `Run`；
-- 或者用命令行：
-  ```bash
-  python -m component_method.workflow.run_batch \
-    --task elastic__curator-1175 \
-    --blocks prepare,build \
-    --no-report
-  ```
+```bash
+python -m component_method.workflow.run_batch \
+  --task elastic__curator-1175 \
+  --blocks prepare,build,audit,publish \
+  --no-report
+```
+
+完成后回到“共性组件”页面点“刷新”。
 
 真正跑 `retrieval` / `task` 时需要：
 
@@ -297,14 +294,18 @@ cd dsh && npm ci && npm run build && cd ..
 
 必须使用启动时打印的 **带 token 的完整 URL**；token 会设置 cookie。
 
-### `Pipeline` 页签为空
+### “共性组件”页面为空
 
-检查：
+检查运行根目录和已发布的组件库：
 
 ```bash
 echo "$COMPONENT_METHOD_RUN_ROOT"
 ls "$COMPONENT_METHOD_RUN_ROOT/tasks"
+find "$COMPONENT_METHOD_RUN_ROOT/tasks" -path '*/outputs/full_library/manifest.json'
 ```
+
+如果既没有 `manifest.json`，也没有 `component.json`，先运行
+`prepare/build/audit/publish`。只提取但未发布时，页面会显示“未发布”组件。
 
 ### 新建会话失败：`Unknown agent preset: standard`
 
@@ -322,7 +323,7 @@ echo "$COMPONENT_DSH_MODEL"
 
 用 `./tools/start_dsh_console.sh` 启动会自动 source `.env` 并映射变量。
 
-### Trigger block 失败
+### 命令行运行流水线失败
 
 检查：
 
@@ -354,5 +355,5 @@ src/component_method/web_profile.py     # profile 准备
 tools/start_dsh_console.sh              # 一键启动
 tools/verify_dsh_console.py             # 无模型验收
 work/dsh_web_home/                      # UI 自己的 DSH_HOME（可删除）
-work/tasks/                             # Pipeline 页签读的任务目录
+work/tasks/                             # 共性组件页面读取的任务目录
 ```

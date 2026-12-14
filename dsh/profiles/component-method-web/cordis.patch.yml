@@ -4,7 +4,8 @@
 # keeps the headless profiles' model route so the same .env drives both, and
 # inserts the Component Method console plugin.  The console plugin registers
 # `/component-method/api/*` on the DSH web server and a browser half that adds
-# the Pipeline tab, business tool views, a turn-tail card, and a settings page.
+# the Chinese common-component management page, business tool views, a
+# turn-tail card, and a settings page.
 
 - id: agent-default-model
   config:

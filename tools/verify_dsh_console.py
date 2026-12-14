@@ -323,6 +323,15 @@ def main(argv: list[str] | None = None) -> int:
         check(detail_payload.get("packetCount") == 2, "task detail reports packet count", checks)
         check(detail_payload.get("componentCount") == 2, "task detail reports component count", checks)
 
+        status, components = get(opener, f"{base}/component-method/api/components")
+        check(status == 200, f"/component-method/api/components returns 200 (got {status})", checks)
+        components_payload = json.loads(components)
+        check(
+            components_payload.get("total") == 2,
+            "component list exposes the fixture components",
+            checks,
+        )
+
         status, session = get(opener, f"{base}/component-method/api/sessions/s-demo/result")
         check(status == 200, f"session result returns 200 (got {status})", checks)
         session_payload = json.loads(session)

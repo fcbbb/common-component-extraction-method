@@ -4,7 +4,8 @@ The Web surface is the official ``web`` profile template (``dsh-base +
 dsh-web-app``).  This helper initializes that profile in a caller-owned
 ``DSH_HOME`` and symlinks the repository's ``dsh/plugins/*`` packages into the
 profile's ``node_modules/@component-method`` directory, so the Loader can
-resolve the console plugin (and any future Web-only plugin) from the profile.
+resolve the common-component plugin (and any future Web-only plugin) from the
+profile.
 
 It is the Web counterpart of ``DshHeadlessBackend._ensure_profile`` and is
 intentionally framework-free: callers pass the DSH root, home, profile name,

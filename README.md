@@ -165,13 +165,15 @@ python -m component_method.workflow.run_stage \
 
 ## DSH Web 控制台
 
-项目附带一个 DSH Web 控制台插件 `dsh/plugins/component-method-console`。它不 fork
-DSH 前端，而是在 `dsh web` 上增加：
+项目附带一个 DSH Web 插件 `dsh/plugins/component-method-console`。它不 fork
+DSH 前端，而是在 `dsh web` 的左侧栏增加一个 **“共性组件”** 全局入口：
 
-- 右侧栏 `Pipeline` 页签：任务、run、stage、产物、触发 block；
-- `component_run_stage` / `component_check_submission` 业务工具卡片；
-- turn tail 结果卡；
-- 设置页 Runtime 信息。
+- 点击后主内容区切换为中文的共性组件管理页；
+- 展示 `work/tasks/<task_id>/outputs/full_library/` 下所有已发布组件；
+- 支持按任务分组、搜索、能力过滤和组件详情；
+- 不再使用旧的 `CM` 按钮或右侧栏 `Pipeline` 页签；
+- 保留 `component_run_stage` / `component_check_submission` 工具卡片、
+  turn-tail 结果卡和设置页运行时信息。
 
 准备 `DSH_HOME` profile 并启动：
 

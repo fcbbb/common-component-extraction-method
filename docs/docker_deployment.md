@@ -61,13 +61,13 @@ DSH_TRUSTED_HOST=192.168.1.20:3080 \
 3. token URL；
 4. `/component-method/api/health`；
 5. `tools/verify_docker_mount.py`：同路径 bind mount + `Path(__file__)` checker 路径；
-6. `tools/verify_dsh_console.py`：26 项 UI / API 检查。
+6. `tools/verify_dsh_console.py`：28 项 UI / API 检查。
 
 成功结尾：
 
 ```text
 PASS same-path bind mount probe
-PASS dsh console verification (26 checks)
+PASS dsh console verification (28 checks)
 PASS docker smoke
 ```
 

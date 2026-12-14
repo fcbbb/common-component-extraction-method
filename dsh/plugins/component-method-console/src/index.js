@@ -129,9 +129,11 @@ function taskDirectory(taskId) {
 }
 
 function componentCount(directory) {
-  const manifest = readJson(join(directory, "outputs", "full_library", "manifest.json"));
+  const library = join(directory, "outputs", "full_library");
+  const manifest = readJson(join(library, "manifest.json"));
   const components = manifest?.components;
-  return Array.isArray(components) ? components.length : null;
+  if (Array.isArray(components)) return components.length;
+  return scanComponentRecords(library).length;
 }
 
 function taskRow(taskId) {
@@ -227,6 +229,206 @@ function allRunRows() {
     }
   }
   return rows;
+}
+
+function safeComponentId(raw) {
+  const value = String(raw || "");
+  if (!value || value === "." || value === ".." || value.includes("/") || value.includes("\\")) {
+    throw new Error("invalid component id");
+  }
+  return value;
+}
+
+function containedPath(base, relative) {
+  const root = resolve(base);
+  const target = resolve(root, relative);
+  if (target !== root && !target.startsWith(root + sep)) {
+    throw new Error("component path escapes the library");
+  }
+  return target;
+}
+
+function componentId(record) {
+  const value = record?.bundle_id ?? record?.component_id;
+  return typeof value === "string" && value ? value : null;
+}
+
+function shortText(value, max = 260) {
+  if (typeof value !== "string") return "";
+  const compact = value.replace(/\s+/g, " ").trim();
+  return compact.length <= max ? compact : `${compact.slice(0, max - 1)}…`;
+}
+
+function selectedComponentIds(directory) {
+  const summary = readJson(join(directory, "summary.json")) || {};
+  const values = summary.selected_component_ids ?? summary.selected_components ?? [];
+  if (!Array.isArray(values)) return new Set();
+  return new Set(
+    values
+      .map((value) =>
+        typeof value === "string"
+          ? value
+          : value && typeof value === "object"
+            ? value.component_id ?? value.bundle_id
+            : null,
+      )
+      .filter((value) => typeof value === "string" && value),
+  );
+}
+
+function componentMetadata(library, record, id) {
+  const relative =
+    typeof record?.metadata === "string" && record.metadata
+      ? record.metadata
+      : join("components", id, "component.json");
+  try {
+    return readJson(containedPath(library, relative));
+  } catch {
+    return null;
+  }
+}
+
+function scanComponentRecords(library) {
+  const records = [];
+  let entries;
+  try {
+    entries = readdirSync(library, { withFileTypes: true });
+  } catch {
+    return records;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const directory = join(library, entry.name);
+    const metadataPath = join(directory, "component.json");
+    if (!isFile(metadataPath)) continue;
+    const metadata = readJson(metadataPath);
+    if (!metadata || typeof metadata !== "object") continue;
+    const id = componentId(metadata) || entry.name;
+    records.push({
+      bundle_id: id,
+      title: metadata.title || id,
+      kind: metadata.kind || null,
+      capability: metadata.capability || null,
+      metadata: join(entry.name, "component.json"),
+      readme: join(entry.name, "README.md"),
+    });
+  }
+  return records;
+}
+
+function componentRows(taskId, directory) {
+  const library = join(directory, "outputs", "full_library");
+  const manifest = readJson(join(library, "manifest.json"));
+  const published = Boolean(manifest && Array.isArray(manifest.components));
+  const records = [];
+  if (published) {
+    for (const record of manifest.components) {
+      records.push({ ...record, __published: true });
+    }
+  }
+  for (const record of scanComponentRecords(library)) {
+    const id = componentId(record);
+    if (!id || records.some((entry) => componentId(entry) === id)) continue;
+    records.push({ ...record, __published: false });
+  }
+  if (!records.length) return [];
+  const selected = selectedComponentIds(directory);
+  const rows = [];
+  for (const record of records) {
+    const id = componentId(record);
+    if (!id) continue;
+    const metadata = componentMetadata(library, record, id);
+    rows.push({
+      taskId,
+      bundleId: id,
+      title: metadata?.title || record.title || id,
+      kind: metadata?.kind || record.kind || null,
+      capability: metadata?.capability || record.capability || null,
+      language: metadata?.language || record.language || null,
+      summary: shortText(metadata?.summary || record.summary || ""),
+      whenToUse: shortText(metadata?.when_to_use || ""),
+      selected: selected.has(id) || selected.has(record.component_id),
+      published: record.__published === true,
+      readme: record.readme || record.library || null,
+      metadata: record.metadata || null,
+      review: metadata?.review || null,
+      provenance: metadata?.provenance || null,
+    });
+  }
+  rows.sort((left, right) => left.title.localeCompare(right.title));
+  return rows;
+}
+
+function allComponents() {
+  const rows = [];
+  const groups = [];
+  for (const task of listTasks()) {
+    const directory = taskDirectory(task.taskId);
+    const library = join(directory, "outputs", "full_library");
+    const manifest = readJson(join(library, "manifest.json"));
+    const components = componentRows(task.taskId, directory);
+    rows.push(...components);
+    groups.push({
+      taskId: task.taskId,
+      status: task.status,
+      count: components.length,
+      published: components.length > 0 && components.every((row) => row.published),
+      libraryVersion: manifest?.version ?? null,
+      generatedAt: manifest?.generated_at ?? null,
+    });
+  }
+  return {
+    runRoot: runRoot(),
+    total: rows.length,
+    tasks: groups,
+    components: rows,
+  };
+}
+
+function componentDetail(taskId, bundleId) {
+  const directory = taskDirectory(taskId);
+  const id = safeComponentId(bundleId);
+  const library = join(directory, "outputs", "full_library");
+  const manifest = readJson(join(library, "manifest.json"));
+  const publishedRecord = Array.isArray(manifest?.components)
+    ? manifest.components.find((entry) => componentId(entry) === id)
+    : undefined;
+  const record =
+    publishedRecord || scanComponentRecords(library).find((entry) => componentId(entry) === id);
+  if (!record) return null;
+  const published = publishedRecord !== undefined;
+  const metadata = componentMetadata(library, record, id);
+  const readmePath =
+    typeof record.readme === "string" && record.readme
+      ? record.readme
+      : typeof record.library === "string" && record.library
+        ? record.library
+        : published
+          ? join("components", id, "README.md")
+          : join(id, "README.md");
+  let readme = "";
+  let readmeTruncated = false;
+  try {
+    const text = readText(containedPath(library, readmePath));
+    const limit = 64 * 1024;
+    readmeTruncated = text.length > limit;
+    readme = readmeTruncated ? `${text.slice(0, limit)}\n\n…（已截断）` : text;
+  } catch {
+    readme = "";
+  }
+  return {
+    taskId,
+    bundleId: id,
+    title: metadata?.title || record.title || id,
+    kind: metadata?.kind || record.kind || null,
+    capability: metadata?.capability || record.capability || null,
+    language: metadata?.language || record.language || null,
+    selected: selectedComponentIds(directory).has(id),
+    published,
+    record,
+    metadata,
+    readme: { path: readmePath, content: readme, truncated: readmeTruncated },
+  };
 }
 
 function findSessionResult(sessionId) {
@@ -416,6 +618,23 @@ function dispatch(req, res, pathname) {
     return run === undefined
       ? sendJson(res, 404, { error: "run not found" })
       : sendJson(res, 200, run);
+  }
+  if (req.method === "GET" && parts[0] === "components" && parts.length === 1) {
+    return sendJson(res, 200, allComponents());
+  }
+  if (req.method === "GET" && parts[0] === "components" && parts.length === 3) {
+    let detail;
+    try {
+      detail = componentDetail(
+        decodeURIComponent(parts[1]),
+        decodeURIComponent(parts[2]),
+      );
+    } catch (error) {
+      return sendJson(res, 400, { error: String(error.message || error) });
+    }
+    return detail === null
+      ? sendJson(res, 404, { error: "component not found" })
+      : sendJson(res, 200, detail);
   }
   if (req.method === "GET" && parts[0] === "library" && parts.length === 2) {
     let directory;

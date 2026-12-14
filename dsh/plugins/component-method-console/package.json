@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Component Method console: DSH host routes and browser UI for pipeline runs",
+  "description": "Component Method library: DSH host routes and Chinese common-component management page",
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
